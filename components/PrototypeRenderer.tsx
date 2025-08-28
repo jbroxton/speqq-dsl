@@ -1,0 +1,266 @@
+"use client"
+import { PrototypeSpec, Component as UIComponent, Page } from '@/lib/types'
+import React, { useState } from 'react'
+
+function TextInput({ label, placeholder, required }: { label: string; placeholder?: string; required?: boolean }) {
+  return (
+    <label className="block mb-3">
+      <span className="block text-sm font-medium text-gray-700">{label}{required ? ' *' : ''}</span>
+      <input className="mt-1 block w-full rounded border border-gray-300 px-3 py-2" placeholder={placeholder} />
+    </label>
+  )
+}
+
+function Dropdown({ label, options, defaultValue }: { label: string; options: string[]; defaultValue: string }) {
+  return (
+    <label className="block mb-3">
+      <span className="block text-sm font-medium text-gray-700">{label}</span>
+      <select defaultValue={defaultValue} className="mt-1 block w-full rounded border border-gray-300 px-3 py-2">
+        {options.map(o => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function Toggle({ label, defaultChecked }: { label: string; defaultChecked: boolean }) {
+  return (
+    <label className="flex items-center gap-2 mb-3">
+      <input type="checkbox" defaultChecked={defaultChecked} className="h-4 w-4" />
+      <span className="text-sm text-gray-700">{label}</span>
+    </label>
+  )
+}
+
+function Button({ label, navigateTo, onClick }: { label: string; navigateTo?: string; onClick?: () => void }) {
+  return (
+    <button 
+      className="mt-2 rounded bg-black text-white px-4 py-2 text-sm hover:bg-gray-800"
+      onClick={onClick}
+    >
+      {label} {navigateTo && <span className="opacity-60 text-xs">→ {navigateTo}</span>}
+    </button>
+  )
+}
+
+function Navigation({ style, items, currentScreenId }: { 
+  style: 'sidebar' | 'tabs' | 'menu'; 
+  items: { label: string; target?: string; onClick?: () => void }[];
+  currentScreenId?: string;
+}) {
+  if (style === 'tabs') {
+    return (
+      <div className="flex gap-1 border-b mb-4">
+        {items.map((item, i) => (
+          <button 
+            key={i} 
+            className={`px-4 py-2 text-sm ${i === 0 ? 'border-b-2 border-blue-500' : ''}`}
+            onClick={item.onClick}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  
+  if (style === 'sidebar') {
+    return (
+      <div className="border-r pr-4 mr-4">
+        <nav className="space-y-1">
+          {items.map((item, i) => {
+            const isActive = currentScreenId === item.target || 
+                           currentScreenId === item.label.toLowerCase().replace(/\s+/g, '_')
+            return (
+              <button 
+                key={i} 
+                className={`block w-full text-left px-3 py-2 text-sm rounded ${
+                  isActive ? 'bg-blue-100 text-blue-700' : 'hover:bg-gray-100'
+                }`}
+                onClick={item.onClick}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+    )
+  }
+  
+  // Menu style
+  return (
+    <div className="flex gap-4 mb-4 border-b pb-2">
+      {items.map((item, i) => (
+        <button 
+          key={i} 
+          className="text-sm hover:text-blue-600"
+          onClick={item.onClick}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function DisplayText({ content, style }: { content: string; style?: string }) {
+  if (style === 'heading') {
+    return <h3 className="text-lg font-semibold mb-2">{content}</h3>
+  }
+  return <p className="text-gray-700 mb-3">{content}</p>
+}
+
+function renderComponent(c: UIComponent & any) {
+  switch (c.type) {
+    case 'textInput':
+      return <TextInput key={c.id} label={c.label} placeholder={c.placeholder} required={c.required} />
+    case 'dropdown':
+      return <Dropdown key={c.id} label={c.label} options={c.options} defaultValue={c.default} />
+    case 'toggle':
+      return <Toggle key={c.id} label={c.label} defaultChecked={c.default} />
+    case 'button':
+      return <Button key={c.id} label={c.label} navigateTo={c.navigateTo} onClick={c.onClick} />
+    case 'navigation':
+      return <Navigation key={c.id} style={c.style} items={c.items} currentScreenId={c.currentScreenId} />
+    case 'display':
+      return <DisplayText key={c.id} content={c.content} style={c.style} />
+  }
+}
+
+function PageView({ page }: { page: Page }) {
+  // Render content based on layout
+  const renderContent = () => {
+    if (page.layout === 'oneColumn') {
+      return <div className="grid grid-cols-1">{page.components.map(renderComponent)}</div>
+    }
+    
+    // Split components between left/right columns
+    const left: UIComponent[] = []
+    const right: UIComponent[] = []
+    page.components.forEach((c, i) => (i % 2 === 0 ? left.push(c) : right.push(c)))
+
+    if (page.layout === 'twoColumn-50-50') {
+      return (
+        <div className="grid grid-cols-2 gap-6">
+          <div>{left.map(renderComponent)}</div>
+          <div>{right.map(renderComponent)}</div>
+        </div>
+      )
+    }
+
+    // twoColumn-67-33: left spans 2/3, right 1/3
+    return (
+      <div className="grid grid-cols-3 gap-6">
+        <div className="col-span-2">{left.map(renderComponent)}</div>
+        <div className="col-span-1">{right.map(renderComponent)}</div>
+      </div>
+    )
+  }
+  
+  // Render the page with proper layout
+  return (
+    <div>
+      {/* Menu always at the top if it exists */}
+      {page.header && <Navigation style="menu" items={page.header.items} />}
+      
+      {/* Main content area with optional sidebar */}
+      {page.sidebar ? (
+        <div className="flex gap-4">
+          <div className="w-48">
+            <Navigation 
+              style="sidebar" 
+              items={page.sidebar.items} 
+              currentScreenId={page.sidebar.currentScreenId}
+            />
+          </div>
+          <div className="flex-1">
+            {page.tabs && <Navigation style="tabs" items={page.tabs.items} />}
+            {renderContent()}
+          </div>
+        </div>
+      ) : (
+        <div>
+          {page.tabs && <Navigation style="tabs" items={page.tabs.items} />}
+          {renderContent()}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function PrototypeRenderer({ spec }: { spec: PrototypeSpec }) {
+  const [currentScreenId, setCurrentScreenId] = useState<string>(spec.pages[0]?.id || '')
+  
+  // Find current page
+  const currentPage = spec.pages.find(p => p.id === currentScreenId) || spec.pages[0]
+  if (!currentPage) return <div>No screens defined</div>
+  
+  // Create context for navigation
+  const navigationContext = {
+    navigateTo: (screenId: string) => {
+      const targetPage = spec.pages.find(p => 
+        p.id === screenId || 
+        p.id === screenId.toLowerCase().replace(/\s+/g, '_') ||
+        p.title.toLowerCase() === screenId.toLowerCase()
+      )
+      if (targetPage) {
+        setCurrentScreenId(targetPage.id)
+      }
+    },
+    currentScreenId
+  }
+  
+  // Clone page with navigation-aware components
+  const pageWithNavigation = {
+    ...currentPage,
+    components: currentPage.components.map(comp => {
+      // Add navigation to buttons
+      if (comp.type === 'button' && comp.navigateTo) {
+        return {
+          ...comp,
+          onClick: () => navigationContext.navigateTo(comp.navigateTo!)
+        }
+      }
+      return comp
+    }),
+    // Handle page-level navigation
+    sidebar: currentPage.sidebar ? {
+      ...currentPage.sidebar,
+      items: currentPage.sidebar.items.map(item => ({
+        ...item,
+        onClick: () => navigationContext.navigateTo(item.label)
+      })),
+      currentScreenId
+    } : undefined,
+    tabs: currentPage.tabs ? {
+      ...currentPage.tabs,
+      items: currentPage.tabs.items.map(item => ({
+        ...item,
+        onClick: () => navigationContext.navigateTo(item.label)
+      }))
+    } : undefined,
+    header: currentPage.header ? {
+      ...currentPage.header,
+      items: currentPage.header.items.map(item => ({
+        ...item,
+        onClick: () => navigationContext.navigateTo(item.label)
+      }))
+    } : undefined
+  }
+  
+  return (
+    <div>
+      <div className="border rounded p-4">
+        <h2 className="font-semibold mb-4">{currentPage.title}</h2>
+        <PageView page={pageWithNavigation} />
+      </div>
+      
+      {/* Debug: Show all available screens */}
+      <div className="mt-4 text-xs text-gray-500">
+        Available screens: {spec.pages.map(p => p.title).join(', ')}
+      </div>
+    </div>
+  )
+}
