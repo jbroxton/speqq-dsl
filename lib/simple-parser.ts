@@ -1,40 +1,145 @@
 import * as yaml from 'js-yaml'
+import { componentLibrary } from './component-library'
+
+// Product Entity - First-class entity that defines namespace and constraints
+export interface ProductEntity {
+  name: string
+  domain: string  // Required: video_platform, e_commerce, task_management, etc.
+  owner?: string
+  version?: string
+  
+  constraints?: {
+    platforms?: string[]      // [Web, iOS, Android]
+    compliance?: string[]     // [GDPR, COPPA, SOC2]
+    performance?: Array<{
+      metric: string
+      condition: string       // "< 2s", "<= 100ms", etc.
+    }>
+  }
+  
+  entities?: Record<string, {
+    types: string[]          // Valid subtypes
+    attributes: string[]     // Properties
+  }>
+  
+  components?: string[]      // Available UI components
+}
+
+// User Entity - First-class entity that defines user types and permissions
+export interface UserEntity {
+  name: string               // e.g., "Admin", "Customer", "Guest"
+  description?: string
+  
+  permissions?: string[]     // What this user can do
+  
+  attributes?: Record<string, {
+    type: string            // string, number, boolean, date
+    required?: boolean
+    default?: any
+  }>
+  
+  constraints?: {
+    canAccess?: string[]    // Features/screens they can access
+    cannotAccess?: string[] // Features/screens they cannot access
+    dataAccess?: string     // "own", "team", "all"
+  }
+}
+
+// Feature (PRD) Entity with comprehensive structure
+export interface FeatureEntity {
+  productRef: string         // References Product by name
+  name: string
+  domain?: string
+  version?: string
+  user?: string             // Primary user for this feature
+  
+  about?: string
+  problem?: string
+  definitions?: Array<{
+    term: string
+    definition: string
+  }>
+  solution?: string
+  
+  userJourneys?: Array<{
+    name: string
+    user: string
+    goal?: string
+    steps: string[]
+    requirements?: string[]  // Requirements are now inside each journey
+  }>
+  
+  requirements?: {
+    functional?: string[]
+    nonFunctional?: {
+      performance?: string
+      security?: string
+      accessibility?: string
+    }
+  }
+}
 
 // Types for our DSL structure
 export interface SimplePRD {
-  product?: {
-    name: string
-    description?: string
-  }
-  feature?: {
-    name: string
-    description?: string
-  }
+  product?: ProductEntity    // Full Product entity definition
+  productRef?: string        // OR just a reference to a Product
+  user?: UserEntity          // Full User entity definition
+  userRef?: string           // OR just a reference to a User
+  feature?: FeatureEntity
   journey?: {
     name: string
     description?: string
-    userTypes?: string[]  // Array of user component names
+    userTypes?: string[]     // Can reference User entities by name
     goal?: string
   }
   requirements?: {
     functional?: string[]
   }
-  // Extracted components from requirements (all are components, just different types)
   components?: Array<{
     name: string
     type: 'page' | 'form' | 'button' | 'list' | 'input' | 'dropdown' | 'generic'
-    contains?: string[] // what components are inside this one
+    contains?: string[]
   }>
 }
 
-// Parse requirement pattern: <Actor> can <action> [with|using] <component> [on|in] <component>
+// Parse requirement using component library
 function parseRequirement(req: string): { 
   actor?: string
   action?: string
   component?: string
   container?: string  // the page/location component
+  using?: string[]
+  isValid?: boolean
+  validationErrors?: string[]
 } {
-  // Match pattern: Actor can action with/using Component on/in Component
+  const parsed = componentLibrary.parseRequirement(req)
+  
+  if (parsed.component || parsed.page) {
+    const errors: string[] = []
+    
+    // Validate component exists in library
+    if (parsed.component && !componentLibrary.isValidComponent(parsed.component) && 
+        !componentLibrary.isValidElement(parsed.component)) {
+      errors.push(`Unknown component: ${parsed.component}`)
+    }
+    
+    // Validate page exists
+    if (parsed.page && !componentLibrary.isValidPage(parsed.page)) {
+      errors.push(`Unknown page: ${parsed.page}`)
+    }
+    
+    return {
+      actor: parsed.actor,
+      action: parsed.action,
+      component: parsed.component,
+      container: parsed.page,
+      using: parsed.using,
+      isValid: errors.length === 0,
+      validationErrors: errors.length > 0 ? errors : undefined
+    }
+  }
+  
+  // Fallback to simple pattern matching
   const pattern = /(\w+)\s+can\s+(\w+)\s+(?:with|using)\s+(\w+)\s+(?:on|in)\s+(\w+)/i
   const match = req.match(pattern)
   
@@ -43,7 +148,8 @@ function parseRequirement(req: string): {
       actor: match[1],
       action: match[2],
       component: match[3],
-      container: match[4]
+      container: match[4],
+      isValid: true
     }
   }
   
@@ -75,28 +181,101 @@ export function parseSimplePRD(content: string): SimplePRD {
     
     const result: SimplePRD = {}
     
-    // Parse Product (the overall app/system)
-    if (doc.Product || doc.product) {
-      result.product = {
-        name: doc.Product || doc.product || 'Untitled Product'
+    // Parse Product - check if it's a full entity definition or just a reference
+    if (doc.Product) {
+      const productValue = doc.Product
+      
+      if (typeof productValue === 'string') {
+        // Check if this is a Product definition with other Capital Case fields
+        if (doc.Domain || doc.Version || doc.Entities || doc.Components) {
+          // This is a Product definition with Capital Case fields:
+          // Product: YouTube
+          // Domain: video_platform
+          // Version: 1.0
+          result.product = {
+            name: productValue,
+            domain: doc.Domain || 'general',
+            owner: doc.Owner,
+            version: doc.Version,
+            constraints: doc.Constraints,
+            entities: doc.Entities,
+            components: doc.Components
+          }
+        } else {
+          // Simple reference to a Product: "Product: YouTube" (in a Feature file)
+          result.productRef = productValue
+        }
+      } else if (typeof productValue === 'object') {
+        // Full Product entity definition with nested structure (Capital Case)
+        result.product = {
+          name: productValue.Name || 'Untitled Product',
+          domain: productValue.Domain || 'general',
+          owner: productValue.Owner,
+          version: productValue.Version,
+          constraints: productValue.Constraints,
+          entities: productValue.Entities,
+          components: productValue.Components
+        }
       }
     }
     
-    // Parse Feature (specific feature within the product)
-    if (doc.Feature || doc.feature) {
+    // Parse User - Capital Case (similar to Product)
+    if (doc.User) {
+      const userValue = doc.User
+      
+      if (typeof userValue === 'string') {
+        // Check if this is a User definition with other Capital Case fields
+        if (doc.Description || doc.Permissions || doc.Attributes || doc.Constraints) {
+          // This is a User definition:
+          // User: Admin
+          // Description: System administrator
+          // Permissions: [create, read, update, delete]
+          result.user = {
+            name: userValue,
+            description: doc.Description,
+            permissions: doc.Permissions,
+            attributes: doc.Attributes,
+            constraints: doc.Constraints
+          }
+        } else {
+          // Simple reference to a User: "User: Admin" (in a Feature file)
+          result.userRef = userValue
+        }
+      } else if (typeof userValue === 'object') {
+        // Full User entity definition with nested structure (Capital Case)
+        result.user = {
+          name: userValue.Name || 'Untitled User',
+          description: userValue.Description,
+          permissions: userValue.Permissions,
+          attributes: userValue.Attributes,
+          constraints: userValue.Constraints
+        }
+      }
+    }
+    
+    // Parse Feature (PRD) with comprehensive structure - Capital Case
+    if (doc.Feature) {
+      const featureName = doc.Feature || 'Untitled Feature'
       result.feature = {
-        name: doc.Feature || doc.feature || 'Untitled Feature'
-      }
-    }
-    
-    // Parse descriptions
-    if (doc.Description || doc.description) {
-      // If we have a feature, attach description to feature
-      // Otherwise attach to product
-      if (result.feature) {
-        result.feature.description = doc.Description || doc.description
-      } else if (result.product) {
-        result.product.description = doc.Description || doc.description
+        productRef: result.productRef || result.product?.name || '',
+        name: featureName,
+        domain: doc.Domain,
+        version: doc.Version,
+        user: doc.User,
+        about: doc.About,
+        problem: doc.Problem,
+        solution: doc.Solution,
+        definitions: doc.Definitions,
+        userJourneys: doc['User Journeys']?.map((journey: any) => ({
+          name: journey.Name || journey.name || 'Unnamed Journey',
+          user: journey.User || journey.user || doc.User || 'User',
+          goal: journey.Goal || journey.goal,
+          steps: journey.Steps || journey.steps || [],
+          requirements: journey.Requirements || journey.requirements || []
+        })),
+        requirements: doc.Requirements ? {
+          functional: doc.Requirements.Functional || doc.Requirements.functional || []
+        } : undefined
       }
     }
     
@@ -164,6 +343,13 @@ export function parseSimplePRD(content: string): SimplePRD {
             result.journey.userTypes = userTypeData
           }
         }
+      }
+    }
+    
+    // Parse Requirements (top-level, outside of Feature)
+    if (doc.Requirements) {
+      result.requirements = {
+        functional: doc.Requirements.Functional || doc.Requirements.functional || []
       }
     }
     

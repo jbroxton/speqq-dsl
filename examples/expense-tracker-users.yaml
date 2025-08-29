@@ -1,0 +1,29 @@
+User: Employee
+Description: Regular employee who submits expense reports
+
+Permissions:
+  - create_expense
+  - read_own_expenses
+  - update_own_expenses
+  - delete_draft_expenses
+  - submit_report
+  - read_own_reports
+
+Attributes:
+  Email:
+    Type: string
+    Required: true
+  Name:
+    Type: string
+    Required: true
+  Department:
+    Type: string
+    Required: true
+  EmployeeId:
+    Type: string
+    Required: true
+
+Constraints:
+  CanAccess: [ExpensePage, AddExpensePage, ProfilePage]
+  CannotAccess: [ReviewPage, AnalyticsPage]
+  DataAccess: own

@@ -23,12 +23,16 @@ Screens:
 `
 
     const spec = parseHierarchicalPRD(prd)
-    const createTaskPage = spec.pages.find(p => p.id === 'create_task')
+    const createTaskPage = spec.pages.find(p => p.id === 'createtask')
     
-    console.log('Create Task Page components:')
-    createTaskPage?.components.forEach((comp, i) => {
-      console.log(`  ${i}: ${comp.type} - ${comp.type === 'display' ? comp.content : comp.label}`)
-    })
+    console.log('All pages:', spec.pages.map(p => p.id))
+    console.log('Create Task Page:', createTaskPage)
+    if (createTaskPage) {
+      console.log('Create Task Page components:')
+      createTaskPage.components.forEach((comp, i) => {
+        console.log(`  ${i}: ${comp.type} - ${comp.type === 'display' ? comp.content : comp.label}`)
+      })
+    }
     
     // Should have all the components from TaskForm
     expect(createTaskPage?.components).toHaveLength(8) // 1 text, 2 fields, 2 dropdowns, 1 toggle, 2 buttons

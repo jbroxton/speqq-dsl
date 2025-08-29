@@ -1,0 +1,37 @@
+User: Manager
+Description: Manager who approves team expense reports
+
+Permissions:
+  - create_expense
+  - read_own_expenses
+  - update_own_expenses
+  - delete_draft_expenses
+  - submit_report
+  - read_own_reports
+  - read_team_reports
+  - approve_reports
+  - reject_reports
+  - add_comments
+  - view_team_analytics
+
+Attributes:
+  Email:
+    Type: string
+    Required: true
+  Name:
+    Type: string
+    Required: true
+  Department:
+    Type: string
+    Required: true
+  TeamSize:
+    Type: number
+    Required: true
+  ApprovalLimit:
+    Type: number
+    Default: 5000
+
+Constraints:
+  CanAccess: [ExpensePage, AddExpensePage, ReviewPage, ProfilePage]
+  CannotAccess: [AnalyticsPage]
+  DataAccess: team

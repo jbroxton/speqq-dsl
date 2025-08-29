@@ -1,0 +1,32 @@
+User: FinanceAdmin
+Description: Finance team member with full system access
+
+Permissions:
+  - create_expense
+  - read_all_expenses
+  - update_all_expenses
+  - delete_all_expenses
+  - submit_report
+  - read_all_reports
+  - approve_reports
+  - reject_reports
+  - add_comments
+  - view_all_analytics
+  - export_data
+  - configure_categories
+  - set_policies
+
+Attributes:
+  Email:
+    Type: string
+    Required: true
+  Name:
+    Type: string
+    Required: true
+  Role:
+    Type: string
+    Default: "Finance Administrator"
+
+Constraints:
+  CanAccess: [all]
+  DataAccess: all

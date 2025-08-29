@@ -112,10 +112,22 @@ function DisplayText({ content, style }: { content: string; style?: string }) {
   return <p className="text-gray-700 mb-3">{content}</p>
 }
 
+function FileInput({ label, placeholder }: { label: string; placeholder?: string }) {
+  return (
+    <label className="block mb-3">
+      <span className="block text-sm font-medium text-gray-700">{label}</span>
+      <input type="file" className="mt-1 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-black file:text-white hover:file:bg-gray-800" />
+    </label>
+  )
+}
+
 function renderComponent(c: UIComponent & any) {
   switch (c.type) {
     case 'textInput':
+    case 'input':
       return <TextInput key={c.id} label={c.label} placeholder={c.placeholder} required={c.required} />
+    case 'file':
+      return <FileInput key={c.id} label={c.label} placeholder={c.placeholder} />
     case 'dropdown':
       return <Dropdown key={c.id} label={c.label} options={c.options} defaultValue={c.default} />
     case 'toggle':
@@ -132,7 +144,7 @@ function renderComponent(c: UIComponent & any) {
 function PageView({ page }: { page: Page }) {
   // Render content based on layout
   const renderContent = () => {
-    if (page.layout === 'oneColumn') {
+    if (page.layout === 'single') {
       return <div className="grid grid-cols-1">{page.components.map(renderComponent)}</div>
     }
     
@@ -141,7 +153,7 @@ function PageView({ page }: { page: Page }) {
     const right: UIComponent[] = []
     page.components.forEach((c, i) => (i % 2 === 0 ? left.push(c) : right.push(c)))
 
-    if (page.layout === 'twoColumn-50-50') {
+    if (page.layout === 'two-column') {
       return (
         <div className="grid grid-cols-2 gap-6">
           <div>{left.map(renderComponent)}</div>
@@ -150,11 +162,19 @@ function PageView({ page }: { page: Page }) {
       )
     }
 
-    // twoColumn-67-33: left spans 2/3, right 1/3
+    // three-column layout
+    const middle: UIComponent[] = []
+    const third: UIComponent[] = []
+    page.components.forEach((c, i) => {
+      if (i % 3 === 0) left.push(c)
+      else if (i % 3 === 1) middle.push(c)
+      else third.push(c)
+    })
     return (
       <div className="grid grid-cols-3 gap-6">
-        <div className="col-span-2">{left.map(renderComponent)}</div>
-        <div className="col-span-1">{right.map(renderComponent)}</div>
+        <div>{left.map(renderComponent)}</div>
+        <div>{middle.map(renderComponent)}</div>
+        <div>{third.map(renderComponent)}</div>
       </div>
     )
   }
@@ -171,8 +191,7 @@ function PageView({ page }: { page: Page }) {
           <div className="w-48">
             <Navigation 
               style="sidebar" 
-              items={page.sidebar.items} 
-              currentScreenId={page.sidebar.currentScreenId}
+              items={page.sidebar.items}
             />
           </div>
           <div className="flex-1">
@@ -191,7 +210,13 @@ function PageView({ page }: { page: Page }) {
 }
 
 export default function PrototypeRenderer({ spec }: { spec: PrototypeSpec }) {
+  // Handle undefined or empty pages
+  if (!spec || !spec.pages || spec.pages.length === 0) {
+    return <div className="text-gray-400">No prototype available</div>
+  }
+
   const [currentScreenId, setCurrentScreenId] = useState<string>(spec.pages[0]?.id || '')
+  const [navigationHistory, setNavigationHistory] = useState<string[]>([])
   
   // Find current page
   const currentPage = spec.pages.find(p => p.id === currentScreenId) || spec.pages[0]
@@ -206,7 +231,16 @@ export default function PrototypeRenderer({ spec }: { spec: PrototypeSpec }) {
         p.title.toLowerCase() === screenId.toLowerCase()
       )
       if (targetPage) {
+        // Add current page to history before navigating
+        setNavigationHistory(prev => [...prev, currentScreenId])
         setCurrentScreenId(targetPage.id)
+      }
+    },
+    navigateBack: () => {
+      if (navigationHistory.length > 0) {
+        const previousScreen = navigationHistory[navigationHistory.length - 1]
+        setNavigationHistory(prev => prev.slice(0, -1))
+        setCurrentScreenId(previousScreen)
       }
     },
     currentScreenId
@@ -217,10 +251,35 @@ export default function PrototypeRenderer({ spec }: { spec: PrototypeSpec }) {
     ...currentPage,
     components: currentPage.components.map(comp => {
       // Add navigation to buttons
-      if (comp.type === 'button' && comp.navigateTo) {
-        return {
-          ...comp,
-          onClick: () => navigationContext.navigateTo(comp.navigateTo!)
+      if (comp.type === 'button') {
+        if (comp.action === 'nav:back') {
+          return {
+            ...comp,
+            onClick: () => navigationContext.navigateBack()
+          }
+        } else if (comp.navigateTo) {
+          // All buttons with navigateTo should navigate, regardless of action type
+          return {
+            ...comp,
+            onClick: () => {
+              // For save/submit actions, you could add validation here
+              if (comp.action === 'save' || comp.action === 'submit') {
+                // In a real app, this would validate and save data
+                console.log(`${comp.action} button clicked - navigating to ${comp.navigateTo}`)
+              }
+              navigationContext.navigateTo(comp.navigateTo!)
+            }
+          }
+        } else if (comp.action === 'save' || comp.action === 'submit') {
+          // Save/Submit without navigation - just log for now
+          return {
+            ...comp,
+            onClick: () => {
+              console.log(`${comp.action} button clicked - no navigation configured`)
+              // In a real app, this would save data and show feedback
+              alert(`${comp.label} clicked - in a real app this would ${comp.action} the data`)
+            }
+          }
         }
       }
       return comp

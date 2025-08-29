@@ -29,7 +29,7 @@ export type Button = {
   id: string
   type: 'button'
   label: string
-  action: 'submit' | `nav:${string}`
+  action: 'submit' | 'nav:back' | `nav:${string}` | 'cancel'
   navigateTo?: string
 }
 

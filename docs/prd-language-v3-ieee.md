@@ -8,37 +8,79 @@
 
 ## Language Foundation
 
-### Three Core Concepts
-1. **Feature/Product Definition** - What you're building and why (Feature or Product + Description)
-2. **User Journeys** - Critical paths with user types and success criteria
-3. **Screen Requirements** - What each screen must do
+### Core Concepts
+1. **Product Scope** - Defines the product namespace, domain, and constraints
+2. **Feature Definition** - Specific capability within the Product scope
+3. **User Journeys** - Critical paths with user types and success criteria
 
 ### Structure Hierarchy
 ```
-Feature/Product (top level)
-  └── Journey (user goal, user type, success)
-      └── Screen (interface)
-          └── Requirements (details)
-```
+Product (namespace & constraints)
+  └── Feature (specific capability)
+      └── Journey (user goal, user type, success)
 
 ---
 
 ## Language Syntax
 
-### 1. Product or Feature Definition
-```
-Feature: [Name]              # What we're building
-Description: [Purpose]       # What it does and why
-Devices: [iOS, Android, Web] # Where it runs
-Users: [User types]          # Who can use it
-Platforms: [Mobile, Desktop] # Form factors
+### 1. Product Scope (Required)
+
+The Product Scope establishes the namespace and constraints for all features.
+
+#### Syntax:
+```yaml
+Product: [Name]
+  domain: [domain_type]          # Required: Type of product
+  owner: [email/team]            # Optional: Product ownership
+  version: [version_number]      # Optional: Product version
+  
+  constraints:                   # Optional: Global constraints
+    platforms: [list]           # Supported platforms
+    compliance: [list]          # Regulatory requirements
+    performance:                # Performance requirements
+      - [metric]: [condition]
+  
+  entities:                     # Optional: Domain entities
+    [EntityName]:
+      types: [list]            # Valid subtypes
+      attributes: [list]       # Properties
+  
+  components: [list]           # Optional: Available UI components
 ```
 
-Or for new products:
+#### Properties:
+
+**Required:**
+- `Product:` - The product name (creates the namespace)
+- `domain:` - The type of product (e.g., `video_platform`, `e_commerce`, `task_management`)
+
+**Optional:**
+- `owner:` - Email or team responsible
+- `version:` - Product version number
+- `constraints:` - Global constraints object
+  - `platforms:` - Array of supported platforms
+  - `compliance:` - Array of compliance requirements  
+  - `performance:` - Array of performance metrics
+- `entities:` - Domain entities with types and attributes
+- `components:` - Reusable UI component library
+
+### 2. Feature Definition
+
+Features are defined within a Product scope and inherit all its constraints.
+
+#### Syntax:
+```yaml
+Feature: [Name]
+  description: [What this feature does]
 ```
-Product: [Name]              # New product name
-Description: [Purpose]       # What it does and why
-```
+
+#### Rules:
+- Features automatically inherit the Product's:
+  - Platform constraints
+  - Compliance requirements
+  - Entity definitions
+  - Component library
+- Features can only use entities and types defined in the Product scope
 
 ### 2. Component Library (Optional)
 ```

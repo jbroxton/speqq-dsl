@@ -318,7 +318,7 @@ function processScreen(name: string, content: any): Page {
   const page: Page = {
     id: normalizeId(name),
     title: name,
-    layout: 'oneColumn' as Layout,
+    layout: 'single' as Layout,
     components: []
   }
   
@@ -448,7 +448,7 @@ function processScreen(name: string, content: any): Page {
   return page
 }
 
-function parseStringElement(str: string | any, parentContext?: string): Component | null {
+function parseStringElement(str: string | any, parentContext?: string): Component | Navigation | null {
   // Ensure str is a string
   if (typeof str !== 'string') {
     if (typeof str === 'object' && str !== null) {
@@ -512,7 +512,7 @@ function parseStringElement(str: string | any, parentContext?: string): Componen
   const dropdownMatch = str.match(/^Dropdown:\s*(.+?)\s*\[(.+?)\]/i)
   if (dropdownMatch) {
     const label = dropdownMatch[1].trim()
-    const options = dropdownMatch[2].split(',').map(o => o.trim())
+    const options = dropdownMatch[2].split(',').map((o: string) => o.trim())
     
     return {
       id: normalizeId(label),
@@ -558,7 +558,7 @@ function parseStringElement(str: string | any, parentContext?: string): Componen
     // Check if it's an array format
     if (itemsStr.startsWith('[')) {
       const cleanStr = itemsStr.slice(1, -1) // Remove brackets
-      items = cleanStr.split(',').map(item => {
+      items = cleanStr.split(',').map((item: string) => {
         const clean = item.trim().replace(/^["']|["']$/g, '') // Remove quotes
         return {
           label: clean,
@@ -584,13 +584,13 @@ function parseStringElement(str: string | any, parentContext?: string): Componen
       type: 'navigation',
       style: 'sidebar',
       items
-    } as Component
+    } as Navigation
   }
   
   // Tabs pattern: "Tabs: [Overview, Details, History]"
   const tabsMatch = str.match(/^Tabs:\s*\[(.+?)\]/i)
   if (tabsMatch) {
-    const items = tabsMatch[1].split(',').map(item => ({
+    const items = tabsMatch[1].split(',').map((item: string) => ({
       label: item.trim(),
       target: normalizeId(item.trim())
     }))
@@ -600,13 +600,13 @@ function parseStringElement(str: string | any, parentContext?: string): Componen
       type: 'navigation',
       style: 'tabs',
       items
-    } as Component
+    } as Navigation
   }
   
   // Menu pattern: "Menu: [File, Edit, View]"
   const menuMatch = str.match(/^Menu:\s*\[(.+?)\]/i)
   if (menuMatch) {
-    const items = menuMatch[1].split(',').map(item => ({
+    const items = menuMatch[1].split(',').map((item: string) => ({
       label: item.trim(),
       target: normalizeId(item.trim())
     }))
@@ -616,7 +616,7 @@ function parseStringElement(str: string | any, parentContext?: string): Componen
       type: 'navigation',
       style: 'menu',
       items
-    } as Component
+    } as Navigation
   }
   
   return null
@@ -631,7 +631,7 @@ function processComponentDefinitions(components: { [key: string]: any }) {
     if (!match) continue
     
     const componentName = match[1]
-    const params = match[2] ? match[2].split(',').map(p => p.trim()) : []
+    const params = match[2] ? match[2].split(',').map((p: string) => p.trim()) : []
     
     const componentDef: ComponentDefinition = {
       name: componentName,
@@ -690,8 +690,8 @@ function expandComponentInstance(instanceStr: string): Component[] {
     
     // Parse the expanded item as a regular element
     const parsed = parseStringElement(expandedItem, undefined)
-    if (parsed) {
-      components.push(parsed)
+    if (parsed && parsed.type !== 'navigation') {
+      components.push(parsed as Component)
     }
   })
   
