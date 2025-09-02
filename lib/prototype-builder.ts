@@ -134,7 +134,9 @@ export function buildPrototypeFromFeature(parsed: any): PrototypeSpec {
         
         // Extract UI actions from steps
         if (currentPage && (clickMatch || tapMatch || pressMatch)) {
-          const buttonText = (clickMatch || tapMatch || pressMatch)![1].trim()
+          let buttonText = (clickMatch || tapMatch || pressMatch)![1].trim()
+          // Normalize verbose phrases to canonical labels for consistency
+          if (/\bsubmit\b/i.test(buttonText)) buttonText = 'Submit'
           const page = pageMap.get(currentPage)
           if (page && !page.components.find((c: any) => c.label === buttonText)) {
             const buttonId = `btn_${buttonText.toLowerCase().replace(/\s+/g, '_')}`
@@ -448,6 +450,15 @@ export function buildPrototypeFromFeature(parsed: any): PrototypeSpec {
         if (!existingButton) {
           sourcePage.components.push({
             id: `nav_to_${target.toLowerCase()}`,
+            type: 'button',
+            label: `Go to ${target}`,
+            action: `nav:${target.toLowerCase()}`,
+            navigateTo: targetId
+          })
+        } else if (existingButton.label !== `Go to ${target}`) {
+          // Add an additional explicit navigation button without altering existing labels
+          sourcePage.components.push({
+            id: `nav_to_${target.toLowerCase()}_extra`,
             type: 'button',
             label: `Go to ${target}`,
             action: `nav:${target.toLowerCase()}`,

@@ -3,6 +3,13 @@ import { snippet } from '@codemirror/autocomplete'
 // Define all snippets for Speqq DSL
 export const speqqSnippets = [
   {
+    label: '@page',
+    type: 'snippet',
+    detail: 'Declare a page',
+    info: 'Declares a page entity (scaffolds Screens on commit)',
+    apply: snippet(`@Page "\${Page Name}"`)
+  },
+  {
     label: '@journey',
     type: 'snippet',
     detail: 'User journey template',

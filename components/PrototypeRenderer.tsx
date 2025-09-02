@@ -271,13 +271,16 @@ export default function PrototypeRenderer({ spec }: { spec: PrototypeSpec }) {
             }
           }
         } else if (comp.action === 'save' || comp.action === 'submit') {
-          // Save/Submit without navigation - just log for now
+          // Save/Submit without navigation - design-time only: log and safe alert (swallow jsdom)
           return {
             ...comp,
             onClick: () => {
               console.log(`${comp.action} button clicked - no navigation configured`)
-              // In a real app, this would save data and show feedback
-              alert(`${comp.label} clicked - in a real app this would ${comp.action} the data`)
+              try {
+                if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+                  window.alert(`${comp.label} clicked - in a real app this would ${comp.action} the data`)
+                }
+              } catch {}
             }
           }
         }

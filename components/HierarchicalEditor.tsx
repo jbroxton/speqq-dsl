@@ -4,11 +4,13 @@ import { PrototypeSpec } from '@/lib/types'
 import PrototypeRenderer from '@/components/PrototypeRenderer'
 import CodeEditor from '@/components/CodeEditor'
 import AIChat from '@/components/AIChat'
+import WelcomeStarter from '@/components/WelcomeStarter'
 import { parseSimplePRD } from '@/lib/simple-parser'
 import { productRegistry } from '@/lib/product-registry'
 import { userRegistry } from '@/lib/user-registry'
 import { componentLibrary } from '@/lib/component-library'
 import { buildPrototypeFromFeature } from '@/lib/prototype-builder'
+import { parseHierarchicalPRD } from '@/lib/hierarchical-parser'
 import { Tree } from 'react-arborist'
 import * as Icons from 'react-icons/fi'
 
@@ -34,6 +36,7 @@ export default function HierarchicalEditor() {
   const [openTabs, setOpenTabs] = useState<string[]>([])
   const [error, setError] = useState<string>('')
   const [spec, setSpec] = useState<any>(null)
+  const [previewSpec, setPreviewSpec] = useState<any>(null)
   const [parsedData, setParsedData] = useState<any>(null)
 
   // Convert files to tree structure for react-arborist
@@ -162,7 +165,17 @@ export default function HierarchicalEditor() {
     // Second pass: parse active file with Product context
     if (activeFile && files[activeFile]) {
       try {
-        const simpleParsed = parseSimplePRD(files[activeFile].content)
+        const content = files[activeFile].content
+        // If Screens DSL, parse directly to full spec and short-circuit
+        if (/\n\s*Screens:\s*\n/i.test(content)) {
+          const fullSpec = parseHierarchicalPRD(content)
+          setParsedData(null)
+          setSpec(fullSpec)
+          setError('')
+          return
+        }
+
+        const simpleParsed = parseSimplePRD(content)
         
         // If it's a Feature, validate against Product
         if (simpleParsed.feature && simpleParsed.productRef) {
@@ -334,6 +347,7 @@ User Journeys:
   const handleParse = (parsedSpec: any, parseError?: string) => {
     if (parsedSpec && !parseError) {
       setSpec(parsedSpec)
+      setPreviewSpec(null)
     }
   }
 
@@ -348,6 +362,19 @@ User Journeys:
     if (!openTabs.includes(fileName)) {
       setOpenTabs([...openTabs, fileName])
     }
+  }
+
+  const handlePreview = (nextSpec: any) => {
+    setPreviewSpec(nextSpec)
+  }
+
+  const handleApplyDsl = (updatedYaml: string) => {
+    if (!activeFile) return
+    setFiles({
+      ...files,
+      [activeFile]: { ...files[activeFile], content: updatedYaml }
+    })
+    setPreviewSpec(null)
   }
 
   const handleReset = () => {
@@ -373,66 +400,45 @@ User Journeys:
 
   return (
     <div className="h-screen flex bg-black">
-      {/* File Tree Sidebar */}
-      <div className="w-64 border-r border-gray-800 bg-black p-2">
-        <div className="flex justify-between items-center mb-2 px-2">
-          <h3 className="text-sm font-semibold text-white">Files</h3>
+      {/* Left: Chat & Commands */}
+      <div className="w-96 border-r border-gray-800 bg-black p-3 flex flex-col">
+        <div className="mb-2">
+          <h3 className="text-sm font-semibold text-white">Chat & Commands</h3>
+          <p className="text-[11px] text-gray-400">AI proposes PRD edits and prototype tweaks. Offline fallback is built-in.</p>
+        </div>
+        <div className="flex-1 overflow-auto">
+          <AIChat 
+            currentPRD={activeFile ? files[activeFile]?.content || '' : ''}
+            spec={spec}
+            onGenerate={handleAIGenerate}
+            onPreview={handlePreview}
+            onApplyDsl={handleApplyDsl}
+          />
+        </div>
+        {/* Quick file actions for low-fi authoring */}
+        <div className="mt-3 pt-3 border-t border-gray-800">
+          <div className="flex items-center justify-between mb-1">
+            <h4 className="text-xs font-semibold text-white">Quick Files</h4>
+            <span className="text-[10px] text-gray-400">Optional</span>
+          </div>
           <div className="flex gap-1">
             <button
               onClick={() => createNewFile(`products/new-${Date.now()}.sp`, 'product')}
               className="text-xs px-2 py-1 bg-gray-800 text-white rounded hover:bg-gray-700 border border-gray-600"
-            >
-              + Product
-            </button>
+            >+ Product</button>
             <button
               onClick={() => createNewFile(`users/new-${Date.now()}.sp`, 'user')}
               className="text-xs px-2 py-1 bg-gray-800 text-white rounded hover:bg-gray-700 border border-gray-600"
-            >
-              + User
-            </button>
+            >+ User</button>
             <button
               onClick={() => createNewFile(`features/new-${Date.now()}.sp`, 'feature')}
               className="text-xs px-2 py-1 bg-gray-800 text-white rounded hover:bg-gray-700 border border-gray-600"
-            >
-              + Feature
-            </button>
+            >+ Feature</button>
           </div>
-        </div>
-        <div className="tree-container">
-          <Tree
-            data={getTreeData()}
-            openByDefault={true}
-            width={240}
-            height={600}
-            indent={24}
-            rowHeight={32}
-            onSelect={(nodes) => {
-              if (nodes.length > 0 && nodes[0]) {
-                handleFileSelect(nodes[0])
-              }
-            }}
-          >
-            {({ node, style, dragHandle }) => (
-              <div 
-                style={style} 
-                ref={dragHandle} 
-                className="flex items-center hover:bg-gray-800 px-2 py-1 cursor-pointer text-white"
-              >
-                {node.data.children ? (
-                  node.isOpen ? 
-                    <span className="mr-2">📂</span> : 
-                    <span className="mr-2">📁</span>
-                ) : (
-                  <span className="mr-2">📄</span>
-                )}
-                <span className="text-sm">{node.data.name}</span>
-              </div>
-            )}
-          </Tree>
         </div>
       </div>
 
-      {/* Editor Area */}
+      {/* Center: Editor */}
       <div className="flex-1 flex flex-col bg-black">
         {/* Tabs */}
         <div className="border-b border-gray-800 bg-black flex">
@@ -484,30 +490,42 @@ User Journeys:
           </div>
         ) : (
           <div className="flex-1 flex items-center justify-center text-gray-400 bg-black">
-            <div className="text-center">
-              <p className="mb-4">No file selected</p>
-              <button
-                onClick={() => createNewFile(`products/example.sp`, 'product')}
-                className="px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-700 border border-gray-600"
-              >
-                Create Product File
-              </button>
+            <div className="flex flex-col items-center gap-6">
+              <WelcomeStarter
+                onCreate={(yaml) => {
+                  const fileName = `features/welcome-${Date.now()}.sp`
+                  setFiles({
+                    ...files,
+                    [fileName]: { content: yaml, type: 'feature' }
+                  })
+                  setActiveFile(fileName)
+                  if (!openTabs.includes(fileName)) setOpenTabs([...openTabs, fileName])
+                }}
+                onSpec={(s) => setSpec(s)}
+              />
+              <div className="text-center">
+                <p className="mb-2">or</p>
+                <button
+                  onClick={() => createNewFile(`products/example.sp`, 'product')}
+                  className="px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-700 border border-gray-600"
+                >
+                  Create Product File
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* AI Chat at bottom */}
-        <AIChat 
-          currentPRD={activeFile ? files[activeFile]?.content || '' : ''}
-          onGenerate={handleAIGenerate}
-        />
+        {/* Bottom spacer intentionally removed to keep three-pane layout clean */}
       </div>
 
-      {/* Prototype Preview Panel */}
+      {/* Right: Prototype Preview */}
       <div className="w-96 border-l border-gray-800 bg-black p-4 overflow-auto">
         <h3 className="text-lg font-semibold mb-4 text-white">Prototype Preview</h3>
         <div className="border p-4">
-            {spec ? (
+            {previewSpec ? (
+              <PrototypeRenderer spec={previewSpec} />
+            ) : spec ? (
               <PrototypeRenderer spec={spec} />
             ) : parsedData ? (
               // Show simple container view when we only have parsed data

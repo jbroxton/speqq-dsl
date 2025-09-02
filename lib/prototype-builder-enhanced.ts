@@ -233,7 +233,7 @@ export function buildPrototypeFromFeatureEnhanced(parsed: any): PrototypeSpec {
                 if (!page.components.find((c: any) => c.id === elementId)) {
                   if (element.element === 'SubmitButton') {
                     // Find next page for submit button
-                    const targets = navigationMap.get(reqParsed.page) || []
+                    const targets = reqParsed.page ? navigationMap.get(reqParsed.page) || [] : []
                     const navigateTo = targets.length > 0 ? 
                       targets[0].toLowerCase().replace(/page$/i, '_page') : undefined
                     

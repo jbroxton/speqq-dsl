@@ -3,6 +3,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { yaml } from '@codemirror/lang-yaml'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { parseSimplePRD } from '@/lib/simple-parser'
+import { parseHierarchicalPRD } from '@/lib/hierarchical-parser'
 import { 
   autocompletion, 
   CompletionContext, 
@@ -15,6 +16,8 @@ import { componentLibrary } from '@/lib/component-library'
 import { productRegistry } from '@/lib/product-registry'
 import { userRegistry } from '@/lib/user-registry'
 import { speqqSnippets, componentSnippets, pageSnippets, actionSnippets } from '@/lib/editor-snippets'
+import { createMentionsExtension } from '@/lib/mentions'
+import { collectEntities, getMentionSuggestions } from '@/lib/intellisense'
 
 // Custom autocomplete function for Speqq DSL
 function speqqAutocomplete(context: CompletionContext): CompletionResult | null {
@@ -24,15 +27,63 @@ function speqqAutocomplete(context: CompletionContext): CompletionResult | null 
   const beforeCursor = lineText.slice(0, context.pos - line.from)
   
   // Check for @ trigger - highest priority
-  const atMatch = context.matchBefore(/@\w*/)
+  const atMatch = context.matchBefore(/@[\w]*/)
   if (atMatch) {
+    const docText = context.state.doc.toString()
+    const typed = context.state.sliceDoc(atMatch.from, context.pos)
+    const entityOptions = getMentionSuggestions(docText, typed).map(s => ({
+      label: s.label,
+      type: s.type,
+      boost: 9,
+      // Default apply: just insert/replace the typed token
+      apply: (view: EditorView, completion: any, from: number, to: number) => {
+        view.dispatch({ changes: { from, to, insert: completion.label } })
+      }
+    }))
+
     return {
       from: atMatch.from,
-      options: speqqSnippets.map(s => ({
-        ...s,
-        boost: 10
-      })),
+      options: [
+        // First, section/feature snippets from official snippet() helper
+        ...speqqSnippets.map(s => ({
+          ...s,
+          boost: 10
+        })),
+        // Generic entity helpers (always available)
+        snippetCompletion('@Page "${Name}"', { label: '@Page', type: 'snippet', detail: 'Declare page' }),
+        snippetCompletion('@User ${Name}', { label: '@User', type: 'snippet', detail: 'Declare user' }),
+        // Then dynamic entity mentions
+        ...entityOptions
+      ],
       validFor: /^@\w*$/
+    }
+  }
+
+  // Dedicated handling for '@Page ' followed by partial name (with spaces)
+  const atPageMatch = beforeCursor.match(/@Page\s+([\w\s-]*)$/)
+  if (atPageMatch) {
+    const partial = atPageMatch[1] || ''
+    const { pages } = collectEntities(context.state.doc.toString())
+    const from = context.pos - partial.length
+    const known = Array.from(pages)
+    const options = [
+      // Known pages
+      ...known.map(p => ({
+        label: p,
+        type: 'page',
+        boost: 8,
+        // Default apply: only replace the partial name segment
+        apply: (view: EditorView, completion: any, fromPos: number, toPos: number) => {
+          view.dispatch({ changes: { from: fromPos, to: toPos, insert: completion.label } })
+        }
+      })),
+      // Fallback snippet to create a new page name inline
+      snippetCompletion('${Name}', { label: 'New Page Name…', type: 'snippet', boost: 6 })
+    ]
+    return {
+      from,
+      options,
+      validFor: /[\w\s-]*$/
     }
   }
   
@@ -97,6 +148,21 @@ function speqqAutocomplete(context: CompletionContext): CompletionResult | null 
         }))
       ],
       validFor: /^\w*$/
+    }
+  }
+
+  // Contextual: "User navigates to " → suggest known pages
+  if (/user\s+navigates\s+to\s*$/i.test(beforeCursor)) {
+    const { pages } = collectEntities(context.state.doc.toString())
+    const options = Array.from(pages).map(p => ({
+      label: p,
+      type: 'page',
+      detail: 'known page',
+      boost: 6
+    }))
+    return {
+      from: context.pos,
+      options
     }
   }
   
@@ -168,10 +234,14 @@ export default function CodeEditor({
     
     // Try to parse with the simple parser
     try {
-      const parsed = parseSimplePRD(val)
-      // For now, just pass the parsed data
-      // We'll build this up to create a full spec
-      onParse(parsed, undefined)
+      // If it looks like Screens DSL, parse hierarchically to a full spec
+      if (/\n\s*Screens:\s*\n/i.test(val)) {
+        const spec = parseHierarchicalPRD(val)
+        onParse(spec, undefined)
+      } else {
+        const parsed = parseSimplePRD(val)
+        onParse(parsed, undefined)
+      }
     } catch (e: any) {
       onParse(null, e.message)
     }
@@ -184,6 +254,8 @@ export default function CodeEditor({
       theme={oneDark}
       extensions={[
         yaml(),
+        // Mentions highlighting (official decorations)
+        createMentionsExtension(),
         autocompletion({
           override: [speqqAutocomplete],
           activateOnTyping: true,
@@ -194,7 +266,44 @@ export default function CodeEditor({
             return `completion-${completion.type || 'default'}`
           }
         }),
+        // Inline cleanup: remove '@Page ' prefix for inline mentions to keep prose clean
+        EditorView.updateListener.of((update) => {
+          if (!update.docChanged) return
+          try {
+            const doc = update.state.doc.toString()
+            // Only transform inline occurrences (with non-empty text before @ on the same line)
+            const changes: { from: number; to: number; insert: string }[] = []
+            const lines = doc.split(/\n/)
+            let pos = 0
+            for (let i = 0; i < lines.length; i++) {
+              const line = lines[i]
+              let idx = 0
+              while ((idx = line.indexOf('@Page ', idx)) !== -1) {
+                const before = line.slice(0, idx)
+                // inline if there's any non-space before on this line
+                if (/\S/.test(before)) {
+                  const from = pos + idx
+                  const to = from + 6 // length of '@Page '
+                  changes.push({ from, to, insert: '' })
+                }
+                idx += 6
+              }
+              pos += line.length + 1
+            }
+            if (changes.length > 0) {
+              update.view.dispatch({ changes })
+            }
+          } catch {}
+        }),
         EditorView.theme({
+          '.cm-mention': {
+            backgroundColor: 'rgba(56, 189, 248, 0.15)',
+            borderBottom: '1px dashed rgba(56, 189, 248, 0.6)'
+          },
+          '.cm-mention-page': { color: '#60a5fa' },
+          '.cm-mention-user': { color: '#34d399' },
+          '.cm-mention-verb': { color: '#f59e0b' },
+          '.cm-mention-tag': { color: '#a78bfa' },
           '.cm-tooltip.cm-tooltip-autocomplete': {
             backgroundColor: '#1e1e1e !important',
             border: '1px solid #404040 !important',
